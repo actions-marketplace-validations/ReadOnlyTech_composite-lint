@@ -6,3 +6,6 @@ paths:
       # actionlint doesn't support GitHub's self-repository syntax
       # (`uses: $/...`) yet, but zizmor recommends it
       - 'specifying action "\$/.*" in invalid format'
+      # nor the code-quality permission (rhysd/actionlint#672), which
+      # actions/upload-code-coverage needs
+      - 'unknown permission scope "code-quality"'

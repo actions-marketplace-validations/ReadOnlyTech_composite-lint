@@ -51,7 +51,8 @@ release() {
   fi
 }
 
-# Checks that each of the tags points at the revision on origin
+# Checks that each of the tags is annotated and points at the revision on origin. Only annotated tags
+# have a peeled `^{}` entry.
 tags_at() {
   local -r description="${1}" rev="${2}" tags=("${@:3}")
   local expected
@@ -59,7 +60,7 @@ tags_at() {
   readonly expected
   local tag actual
   for tag in "${tags[@]}"; do
-    actual="$(git -C "${work}" ls-remote origin "refs/tags/${tag}" | cut -f1)"
+    actual="$(git -C "${work}" ls-remote origin "refs/tags/${tag}^{}" | cut -f1)"
     if [[ ${actual} != "${expected}" ]]; then
       fail "${description}: expected ${tag} on origin at ${rev}, got '${actual}'"
       return
@@ -120,7 +121,11 @@ export PATH="${root}/bin:${PATH}"
 
 git init -q --bare -b main "${root}/origin.git"
 git init -q -b main "${work}"
-git -C "${work}" remote add origin "${root}/origin.git"
+# Through ext, which runs git's transport commands itself: a path remote runs them through git's
+# /bin/sh, which on macOS is Bash 3.2, and that prints the trace that bashcov's coverage runs export
+# (Bash 3.2 predates BASH_XTRACEFD). ext is never allowed by default; `% ` is its escaped space.
+git -C "${work}" config protocol.ext.allow always
+git -C "${work}" remote add origin "ext::git %s ${root// /% }/origin.git"
 mkdir "${work}/configs"
 printf '  - repo: https://github.com/pre-commit/pre-commit-hooks\n    rev: abc123  # frozen: v6.0.0\n' \
   >"${work}/configs/pre-commit.yaml"
@@ -245,8 +250,9 @@ readme_at 'a clean, pushed HEAD updates the README' v1.1.1
 
 commit 'docs: words'
 commit 'ci(updater): thing'
+commit 'test(pip): bump a test tool'
 push
-release 'only ci and docs commits' '' 1 'only ci and docs commits since v1.1.1'
+release 'only ci, docs, and test commits' '' 1 'only ci, docs, and test commits since v1.1.1'
 readonly failures
 
 if ((failures)); then

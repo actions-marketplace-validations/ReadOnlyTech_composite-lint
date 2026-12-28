@@ -2,7 +2,7 @@
 ---
 
 name: composite-lint
-description: Runs an opinionated set of linters. Installs only the tools that the found or requested languages need.
+description: Runs an opinionated set of linters. Installs any tools the auto-detected or requested languages need.
 author: Matthew Read
 
 branding:
@@ -26,6 +26,9 @@ inputs:
   # config file can set them.
   exclude:
     description: 'Paths and glob patterns to exclude, separated by commas or whitespace. In a pattern, `*` matches in one directory, and `**` matches across directories. A path or pattern also excludes all of the files under each match. The default is `.git **/node_modules`. If you set this input, your value replaces the default.'
+    required: false
+  exclude-languages:
+    description: 'Languages not to lint, separated by commas or whitespace. The action removes them from the languages that it finds. Set only one of this input and languages.'
     required: false
   github-token:
     description: Token for the online audits of zizmor and for the TFLint plugin downloads.
@@ -184,6 +187,7 @@ runs:
       env:
         LINT_CONFIG_FILE: ${{ inputs.config-file }}
         LINT_EXCLUDE: ${{ inputs.exclude }}
+        LINT_EXCLUDE_LANGUAGES: ${{ inputs.exclude-languages }}
         LINT_GO_VERSION: ${{ inputs.go-version }}
         LINT_GO_VERSION_FILE: ${{ inputs.go-version-file }}
         LINT_INCLUDE_HIDDEN: ${{ inputs.include-hidden }}
@@ -225,7 +229,7 @@ runs:
 
     - name: Set up Go
       if: contains(fromJSON(steps.detect.outputs.languages), 'go')
-      uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
       continue-on-error: true
       with:
         cache: ${{ inputs.cache }}
@@ -237,12 +241,13 @@ runs:
     # also get this Java.
     - name: Set up Java
       if: contains(fromJSON(steps.detect.outputs.languages), 'kotlin')
-      uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78  # v6.2.0
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
       continue-on-error: true
       with:
         distribution: temurin
         java-version: ${{ steps.detect.outputs.java-version }}
         java-version-file: ${{ steps.detect.outputs.java-version-file }}
+        problem-matcher: true
 
     - name: Set up Terraform
       if: contains(fromJSON(steps.detect.outputs.languages), 'terraform')

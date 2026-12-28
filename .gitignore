@@ -1,2 +1,5 @@
 .codegraph/
 __pycache__/
+# test coverage: bashcov's and coverage.py's
+/coverage/
+/.coverage

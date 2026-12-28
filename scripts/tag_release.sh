@@ -88,9 +88,11 @@ readonly subjects
 [[ -n ${subjects} ]] || die "no commits since ${last}"
 echo "Commits since ${last:-the start}:"
 git log --format='  %h %s' "${log_filter[@]}" "${range}"
-# CI and docs changes alone don't change the action, though breaking ones (`ci!:`) still release
-grep -Eqv '^(ci|docs)(\([^)]*\))?:' <<<"${subjects}" || die "only ci and docs commits since ${last}"
-changes="$(grep -Ev '^(ci|docs)(\([^)]*\))?:' <<<"${subjects}" | sed 's/^/* /')"
+# CI, docs, and test changes don't change the action, so they neither release nor go in the notes,
+# though breaking ones (`ci!:`) still do
+readonly unreleased='^(ci|docs|test)(\([^)]*\))?:'
+grep -Eqv "${unreleased}" <<<"${subjects}" || die "only ci, docs, and test commits since ${last}"
+changes="$(grep -Ev "${unreleased}" <<<"${subjects}" | sed 's/^/* /')"
 readonly changes
 
 IFS=. read -r major minor patch <<<"${last:-v0.0.0}"
@@ -136,7 +138,7 @@ for tag in latest "${new_major}" "${new_minor}"; do
       moved_latest=true
     fi
 
-    git tag -f "${tag}"
+    git tag -f -m "${version}" "${tag}"
     git push -q --force origin "refs/tags/${tag}"
     # Tags pushed in the same second look equally new, so `pre-commit autoupdate` can pick a
     # floating one
@@ -147,7 +149,7 @@ for tag in latest "${new_major}" "${new_minor}"; do
 done
 readonly moved_latest
 
-git tag "${version}"
+git tag -m "${version}" "${version}"
 git push -q origin "refs/tags/${version}"
 echo "Tagged and pushed ${version}"
 
@@ -170,7 +172,8 @@ update_readme() {
     return
   fi
 
-  git commit -q -m "docs: use composite-lint ${version} / pre-commit ${hooks_version} in the README examples" -- README.md
+  # The release commit already passed the hooks, and this one only changes versions in the README
+  git commit -q --no-verify -m "docs: use composite-lint ${version} / pre-commit ${hooks_version} in the README examples" -- README.md
   git push
   echo "Pushed the README update"
 }

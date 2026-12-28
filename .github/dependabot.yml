@@ -3,26 +3,79 @@
 version: 2
 
 updates:
+  # Ruby gems in tests
+  - package-ecosystem: bundler
+    commit-message:
+      prefix: 'ci(bundler): '
+    cooldown:
+      default-days: 7
+    directories:
+      - '/tests/**'
+    labels:
+      - ci
+      - test
+    open-pull-requests-limit: 10
+    schedule:
+      interval: daily
+
+  # Docker images in tests.
+  - package-ecosystem: docker
+    commit-message:
+      prefix: 'ci(docker): '
+    cooldown:
+      default-days: 7
+    # The docker updater doesn't handle globs properly :/
+    directory: '/tests/pass/docker'
+    labels:
+      - ci
+      - test
+    open-pull-requests-limit: 10
+    schedule:
+      interval: daily
+
+  # All GitHub Actions (any not affecting `action.yml` should be `ci`)
   - package-ecosystem: github-actions
     commit-message:
-      prefix: 'ci(actions): '
+      prefix: 'chore(actions): '
     cooldown:
       default-days: 7
     directory: '/'
+    groups:
+      codeql:
+        patterns:
+          - 'github/codeql-action*'
     labels:
+      - chore
       - ci
     open-pull-requests-limit: 20
     schedule:
       interval: daily
 
+  # Python packages used by the action
   - package-ecosystem: pip
     commit-message:
       prefix: 'chore(pip): '
     cooldown:
       default-days: 7
-    directory: '/versions/pip'
+    directories:
+      - '/versions/**'
     labels:
       - chore
     open-pull-requests-limit: 20
+    schedule:
+      interval: daily
+
+  # Python packages used in tests
+  - package-ecosystem: pip
+    commit-message:
+      prefix: 'ci(pip): '
+    cooldown:
+      default-days: 7
+    directories:
+      - '/tests/**'
+    labels:
+      - ci
+      - test
+    open-pull-requests-limit: 10
     schedule:
       interval: daily

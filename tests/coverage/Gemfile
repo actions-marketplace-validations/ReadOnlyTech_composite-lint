@@ -1,0 +1,11 @@
+# Bash test coverage (CI's validate job, and locally), installed with
+# `gem install --no-lock --file`, which reads Gemfile.lock without Bundler. Kept as a Gemfile so that
+# Dependabot updates it.
+source "https://rubygems.org"
+
+# The repo's .ruby-version, which CI's setup-ruby and rbenv both read; Dependabot doesn't change it
+ruby "~> 4.0.10"
+
+gem "bashcov", "~> 4.0.3"
+# The Cobertura XML report, for GitHub's code coverage (see .simplecov)
+gem "simplecov-cobertura", "~> 4.0.0"

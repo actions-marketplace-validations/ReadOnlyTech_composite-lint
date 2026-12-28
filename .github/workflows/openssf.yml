@@ -1,0 +1,50 @@
+# yamllint disable rule:line-length
+---
+
+# OpenSSF Scorecard, published for the README badge and https://scorecard.dev.
+# To publish, the job may only use allowlisted actions (no `run:` steps) and no
+# workflow- or job-level env or defaults; see
+# https://github.com/ossf/scorecard-action#workflow-restrictions.
+name: Scorecard
+
+on:  # yamllint disable-line rule:truthy
+  push:
+    branches:
+      - main
+  schedule:
+    # Every Monday at 06:30 UTC, since some checks change over time
+    - cron: '30 6 * * 1'
+
+concurrency:
+  cancel-in-progress: true
+  group: ${{ github.workflow }}
+
+permissions: {}
+
+jobs:
+  analysis:
+    name: Scorecard Analysis
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write  # to publish the results, as this repo's workflow
+      security-events: write  # to upload them to code scanning
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run Scorecard
+        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5  # v2.6.0
+        with:
+          fail_on_publish_error: true
+          publish_results: true
+          results_file: results.sarif
+          results_format: sarif
+
+      - name: Upload results to code scanning
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
+        with:
+          category: scorecard
+          sarif_file: results.sarif

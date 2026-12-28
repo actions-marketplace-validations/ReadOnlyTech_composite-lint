@@ -1,8 +1,68 @@
-# composite-lint
+# composite-lint &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17351/badge)](https://www.bestpractices.dev/projects/17351) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ReadOnlyTech/composite-lint/badge)](https://scorecard.dev/viewer/?uri=github.com/ReadOnlyTech/composite-lint)
 
 This action runs an opinionated set of linters with strict linter configs.
 
 We test the action only on Linux runners, both GitHub-hosted and self-hosted.
+
+## Supported Languages / Ecosystems
+
+### Docker
+
+Tools: `hadolint`.
+
+### GitHub Actions
+
+Tools: `actionlint`, `yamllint -s`, and `zizmor --persona auditor`. zizmor
+also does its online audits when `GH_TOKEN` or `gh auth token` gives a token.
+Note that `actionlint` uses ShellCheck with the same default config as below.
+
+### Go
+
+Tools: `golangci-lint` and `go mod tidy`.
+
+### Kotlin
+
+Tools: `ktfmt --dry-run --set-exit-if-changed`, for `.kt` and `.kts` files.
+ktfmt runs as a jar, so it needs Java. The action installs Java with
+`actions/setup-java`, which also changes the Java for the other steps of the
+job. Local runs use the `java` on the `PATH`.
+
+ktfmt has no official config file. Its linter config is a file of ktfmt flags,
+with one flag on each line. The bundled file has `--kotlinlang-style` (4-space
+indents) and `--enable-editorconfig`. Thus, by default, an `.editorconfig` file
+can change the line length, the indents, and the trailing commas. Its values
+override the values of the style flag. The flags file cannot have options that
+stop the check, such as `--stdin-name`.
+
+### Python
+
+Tools: `flake8`.
+
+### Shell
+
+Tools: `shellcheck`. The bundled linter config has the same effect as `-x`.
+
+### Terraform
+
+Tools: `terraform validate`, `terraform fmt -check -diff`, and `tflint`. The
+bundled TFLint config uses the `all` preset. The action lints each Terraform
+directory in parallel.
+
+### YAML
+
+Tools: `yamllint -s`.
+
+## Other Checks
+
+These checks are on by default. To turn one off, add it to `exclude-languages`.
+To instead use an exact set, add it to `languages`.
+
+- `pre-commit`: Runs the hooks in the file that `pre-commit-config` gives. If
+  you do not set that input, it runs the hooks in the `.pre-commit-config.yaml`
+  of the repo. If neither exists, it runs the hooks in
+  [`configs/pre-commit.yaml`](configs/pre-commit.yaml), which are
+  `detect-private-key` and `check-symlinks`.
+- [`woke`](https://github.com/get-woke/woke-action).
 
 ## Usage
 
@@ -15,10 +75,10 @@ We test the action only on Linux runners, both GitHub-hosted and self-hosted.
     persist-credentials: false
 
 - name: Run linting (strict, autodetect)
-  uses: ReadOnlyTech/composite-lint@v0.3.0
+  uses: ReadOnlyTech/composite-lint@v0.4.8
 
 - name: Run linting (custom)
-  uses: ReadOnlyTech/composite-lint@v0.3.0
+  uses: ReadOnlyTech/composite-lint@v0.4.8
   with:
     cache: false
     paths: src
@@ -36,7 +96,8 @@ can use a floating tag like `v0`, but we do not recommend it because it can
 change.
 
 The action installs only the tools that the selected `languages` need. If you
-do not set `languages`, the action finds them from the files in the repo.
+do not set `languages`, the action finds them from the files in the repo. To
+skip some of the languages that it finds, set `exclude-languages`.
 
 ### Versions
 
@@ -138,66 +199,6 @@ different location, set the `config-file` input or the `-c` option.
 The `yaml-language-server` comment tells editors to use
 [`composite-lint.schema.json`](composite-lint.schema.json). The editor can
 then complete and validate the keys.
-
-## Supported Languages / Ecosystems
-
-### Docker
-
-Tools: `hadolint`.
-
-### GitHub Actions
-
-Tools: `actionlint`, `yamllint -s`, and `zizmor --persona auditor`. zizmor
-also does its online audits when `GH_TOKEN` or `gh auth token` gives a token.
-
-### Go
-
-Tools: `golangci-lint` and `go mod tidy`.
-
-### Kotlin
-
-Tools: `ktfmt --dry-run --set-exit-if-changed`, for `.kt` and `.kts` files.
-ktfmt runs as a jar, so it needs Java. The action installs Java with
-`actions/setup-java`, which also changes the Java for the other steps of the
-job. Local runs use the `java` on the `PATH`.
-
-ktfmt has no config file. Its linter config is a file of ktfmt flags, with one
-flag on each line. The bundled file has `--kotlinlang-style` (4-space indents)
-and `--enable-editorconfig`. Thus, by default, an `.editorconfig` file can
-change the line length, the indents, and the trailing commas. Its values
-override the values of the style flag. The flags file cannot have options that
-stop the check, such as `--stdin-name`.
-
-### Python
-
-Tools: `flake8`.
-
-### Shell
-
-Tools: `shellcheck`. The bundled linter config has the same effect as `-x`.
-
-### Terraform
-
-Tools: `terraform validate`, `terraform fmt -check -diff`, and `tflint`. The
-bundled TFLint config uses the `all` preset. The action lints each Terraform
-directory in parallel.
-
-### YAML
-
-Tools: `yamllint -s`.
-
-## Other Checks
-
-These checks are on by default. A custom `languages` list turns off each check
-that it does not include:
-
-- `pre-commit`: Runs the hooks in the file that `pre-commit-config` gives. If
-  you do not set that input, it runs the hooks in the `.pre-commit-config.yaml`
-  of the repo. If neither exists, it runs the hooks in
-  [`configs/pre-commit.yaml`](configs/pre-commit.yaml), which are
-  `detect-private-key` and `check-symlinks`.
-- `woke`.
-
 ## Running Locally
 
 ```sh
@@ -231,7 +232,7 @@ This is the recommended `.pre-commit-config.yaml`:
 
 repos:
   - repo: https://github.com/ReadOnlyTech/composite-lint
-    rev: v0.3.0
+    rev: v0.4.8
     hooks:
       - id: composite-lint
 
@@ -262,7 +263,12 @@ runs the other hooks itself.
 The releases of pre-commit-hooks are not immutable, so their tags can change.
 Thus, the example uses the commit hash of the tag.
 
-## Development
+## Contributing & Development
+
+Please report issues (including vulnerabilities) and suggestions at
+https://github.com/ReadOnlyTech/composite-lint/issues. PRs may be welcome if
+they align with the project's goals and style, and all PR checks pass. Local
+verification should be done first, including new and/or updated tests:
 
 ```sh
 # lint this repo with itself (.composite-lint.yml excludes tests/fail)
@@ -273,8 +279,14 @@ tests/run.sh
 
 # check the release script against a throwaway origin
 tests/tag_release.sh
+
+# run everything with coverage
+tests/all.sh -c
 ```
 
 Each `tests/fail/<language>/<case>/` directory contains the files to lint and
 an `expect` file. The `expect` file contains a regex that must match the
 output.
+
+More contribution requirements are laid out in
+[the PR template](.github/PULL_REQUEST_TEMPLATE.md).

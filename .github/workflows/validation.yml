@@ -26,11 +26,50 @@ concurrency:
 permissions: {}
 
 jobs:
+  # replaces CodeQL default setup, which doesn't run on Dependabot PRs
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read  # CodeQL reads workflow run info
+      contents: read
+      security-events: write  # CodeQL uploads results to code scanning
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - build-mode: none
+            language: actions
+          - build-mode: autobuild
+            language: go
+          - build-mode: none
+            language: python
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
+        with:
+          build-mode: ${{ matrix.build-mode }}
+          languages: ${{ matrix.language }}
+          queries: security-extended
+
+      - name: Perform CodeQL analysis
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}
+
   validate:
     name: Lint and Test
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      bash-coverage: ${{ steps.coverage.outputs.bash }}
+      python-coverage: ${{ steps.coverage.outputs.python }}
     steps:
       - name: Check out repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -41,16 +80,131 @@ jobs:
       - name: Lint repo
         uses: $/
 
-      - name: Run test fixtures
+      # The version in .ruby-version, for bashcov
+      - name: Set up Ruby
         if: ${{ !cancelled() }}
-        run: tests/run.sh
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973  # v1.349.0
 
-      - name: Run release script tests
+      # bashcov, for tests/all.sh -c (which installs coverage.py itself).
+      # `gem install --file` does install from Gemfile.lock, which zizmor
+      # doesn't know; --no-lock stops it rewriting the lockfile afterwards.
+      - name: Install bashcov
         if: ${{ !cancelled() }}
-        run: tests/tag_release.sh
+        run: gem install --silent --no-document --no-lock --file tests/coverage/Gemfile  # zizmor: ignore[adhoc-packages]
 
-      - name: Run tool version updater tests
+      - name: Run tests
         if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: tests/bump_tool_versions.py
+        run: tests/all.sh -c
+
+      # Even when tests fail, as long as they ran
+      - name: Report coverage
+        id: coverage
+        if: ${{ !cancelled() && hashFiles('coverage/totals.txt') != '' }}
+        run: |
+          cat coverage/totals.txt >>"${GITHUB_OUTPUT}"
+          {
+            echo '## Test coverage'
+            sed -e 's/^bash=/- Bash: /' \
+                -e 's/^python=/- Python: /' \
+                -e 's/$/%/' \
+                coverage/totals.txt
+          } >>"${GITHUB_STEP_SUMMARY}"
+
+      # The coverage reports on the run's page: HTML and Cobertura XML for Bash
+      # (top level) and Python (python/). The (disabled) Code Quality upload job
+      # takes the XML from here.
+      - name: Save coverage reports
+        if: ${{ !cancelled() && hashFiles('coverage/totals.txt') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          if-no-files-found: error
+          name: coverage-reports
+          path: coverage/
+
+  # Disabled for now: requires Code Quality, which is a paid feature. To enable,
+  # uncomment the job.
+  #
+  # A separate job, so the token that can upload coverage is never in reach of
+  # the PR's code. The action skips fork PRs and pushes it can't tie to a PR
+  # itself.
+  # upload-coverage:
+  #   name: Upload Coverage
+  #   needs: validate
+  #   runs-on: ubuntu-latest
+  #   if: >-
+  #     ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'push')
+  #     && needs.validate.outputs.bash-coverage != '' }}
+  #   permissions:
+  #     code-quality: write  # to upload the coverage reports
+  #     contents: read
+  #   steps:
+  #     - name: Get coverage reports
+  #       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+  #       with:
+  #         name: coverage-reports
+  #         path: coverage
+  #
+  #     - name: Upload Bash coverage to Code Quality
+  #       uses: actions/upload-code-coverage@2b21a77928be8d5168c2b9581a67f2adbebacc52  # v1.4.4
+  #       with:
+  #         file: coverage/coverage.xml
+  #         label: code-coverage/bashcov
+  #         language: Shell
+  #
+  #     - name: Upload Python coverage to Code Quality
+  #       uses: actions/upload-code-coverage@2b21a77928be8d5168c2b9581a67f2adbebacc52  # v1.4.4
+  #       with:
+  #         file: coverage/python/coverage.xml
+  #         label: code-coverage/coverage.py
+  #         language: Python
+
+  # A separate job, so the token that can write to the PR is never in reach of
+  # the PR's code. Fork PRs are skipped: their token is read-only, whatever this
+  # asks for.
+  coverage:
+    name: Coverage Comment
+    needs: validate
+    runs-on: ubuntu-latest
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && needs.validate.outputs.bash-coverage != '' }}
+    permissions:
+      pull-requests: write  # to create or update the coverage comment
+    steps:
+      # One comment per PR, found by its marker and edited in place on each run.
+      # The values came from the PR's code, so they're only ever passed through
+      # `env` and must be plain percentages.
+      - name: Create or update the coverage comment
+        env:
+          BASH_COVERAGE: ${{ needs.validate.outputs.bash-coverage }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          PYTHON_COVERAGE: ${{ needs.validate.outputs.python-coverage }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          percent='^[0-9]{1,3}(\.[0-9])?$'
+          if [[ ! ${BASH_COVERAGE} =~ ${percent} ]] || [[ ! ${PYTHON_COVERAGE} =~ ${percent} ]]; then
+            echo "::error::not percentages: bash '${BASH_COVERAGE}', python '${PYTHON_COVERAGE}'"
+            exit 1
+          fi
+
+          marker='<!-- test-coverage -->'
+          body="${marker}
+          Test coverage as of ${SHA}:
+          - Bash: ${BASH_COVERAGE}%
+          - Python: ${PYTHON_COVERAGE}%"
+          # GitHub Actions' bot, so no one else's comment is overwritten
+          id="$(gh api --paginate "repos/${REPO}/issues/${PR}/comments" --jq \
+            ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"${marker}\"))) | .id")"
+          id="${id%%$'\n'*}"
+          if [[ -n ${id} ]]; then
+            gh api --silent -X PATCH -f body="${body}" \
+              "repos/${REPO}/issues/comments/${id}"
+          else
+            gh api --silent -f body="${body}" \
+              "repos/${REPO}/issues/${PR}/comments"
+          fi
